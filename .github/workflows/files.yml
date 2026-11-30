@@ -37,13 +37,18 @@ jobs:
           mv=$(dd if=out/vendor.img bs=1 skip=1024 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n'); echo "vendor magic=$mv"
           if [ "$mv" = "e2e1f5e0" ]; then
             mkdir -p ex_vendor; fsck.erofs --extract=ex_vendor out/vendor.img >/dev/null 2>&1 || true
-            find ex_vendor -maxdepth 3 -name 'passwd*' | head -20
+            find ex_vendor -maxdepth 3 \( -name 'passwd*' -o -name 'group*' \) | head -20
             cp ex_vendor/etc/passwd res/vendor_etc_passwd || true
+            cp ex_vendor/etc/group res/vendor_etc_group || true
           else
             debugfs -R "cat /etc/passwd" out/vendor.img > res/vendor_etc_passwd 2>/dev/null || true
+            debugfs -R "cat /etc/group" out/vendor.img > res/vendor_etc_group 2>/dev/null || true
             debugfs -R "ls -l /etc" out/vendor.img 2>/dev/null | head -30 || true
           fi
           ls -l res; wc -c res/* 2>/dev/null || true
+          for f in res/odm_build.prop res/vendor_etc_passwd res/vendor_etc_group; do
+            [ -s "$f" ] || { echo "MISSING $f"; exit 1; }
+          done
       - name: upload
         env:
           PD_KEY: ${{ secrets.PD_KEY }}
