@@ -7,18 +7,14 @@ jobs:
     steps:
       - name: disk
         run: df -h / && nproc
-      - name: payload ranges
+      - name: download ota zip
         env:
           OTA_URL: ${{ secrets.OTA_URL }}
         run: |
           set -euo pipefail
-          truncate -s 9316979942 payload.bin
-          for spec in "0 1546167793" "2144988936 4280758454" "4280770482 7117866490" "7117869610 7127730906" "7127732466 7128117218"; do
-            set -- $spec; a=$1; b=$2
-            echo "range $a-$b"
-            curl -sS --fail --http1.1 --connect-timeout 20 --max-time 900 -r $((a+61))-$((b+60)) "$OTA_URL" | dd of=payload.bin bs=1M oflag=seek_bytes seek=$a conv=notrunc status=none
-          done
-          ls -l payload.bin; head -c 4 payload.bin; echo
+          curl -L --fail --http1.1 --connect-timeout 20 --retry 10 --retry-all-errors -o ota.zip "$OTA_URL"
+          ls -l ota.zip
+          unzip -l ota.zip | head -20
       - name: tools
         run: |
           set -euo pipefail
@@ -36,7 +32,7 @@ jobs:
           mkdir -p out
           for p in system system_ext product my_stock my_product my_region my_manifest; do
             echo "== $p"
-            payload-dumper-go -p "$p" -o out payload.bin
+            payload-dumper-go -p "$p" -o out ota.zip
             ls -l out
             7z a -t7z -mx=7 -mmt=on -ms=off ota.7z "./out/$p.img"
             rm -f "out/$p.img"
