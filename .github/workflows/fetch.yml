@@ -1,0 +1,51 @@
+name: fetch
+on: workflow_dispatch
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: disk
+        run: df -h / && nproc
+      - name: payload ranges
+        env:
+          OTA_URL: ${{ secrets.OTA_URL }}
+        run: |
+          set -euo pipefail
+          truncate -s 9316979942 payload.bin
+          for spec in "0 1546167793" "2144988936 4280758454" "4280770482 7117866490" "7117869610 7127730906" "7127732466 7128117218"; do
+            set -- $spec; a=$1; b=$2
+            echo "range $a-$b"
+            curl -sS --fail --http1.1 --connect-timeout 20 --max-time 900 -r $((a+61))-$((b+60)) "$OTA_URL" | dd of=payload.bin bs=1M oflag=seek_bytes seek=$a conv=notrunc status=none
+          done
+          ls -l payload.bin; head -c 4 payload.bin; echo
+      - name: tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq p7zip-full jq
+          url=$(curl -s https://api.github.com/repos/ssut/payload-dumper-go/releases/latest | jq -r '.assets[]|select(.name|test("linux_amd64"))|.browser_download_url' | head -1)
+          echo "$url"
+          curl -sL "$url" -o pdg.tgz && tar xzf pdg.tgz && find . -maxdepth 2 -name 'payload-dumper-go' -type f -exec sudo install -m755 {} /usr/local/bin/ \;
+          payload-dumper-go -h 2>&1 | head -3 || true
+      - name: extract archive upload
+        env:
+          PD_KEY: ${{ secrets.PD_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          for p in system system_ext product my_stock my_product my_region my_manifest; do
+            echo "== $p"
+            payload-dumper-go -p "$p" -o out payload.bin
+            ls -l out
+            7z a -t7z -mx=7 -mmt=on -ms=off /root/ota.7z "./out/$p.img"
+            rm -f "out/$p.img"
+            df -h /
+          done
+          ls -l /root/ota.7z
+          resp=$(curl -sS -u ":$PD_KEY" -T /root/ota.7z https://pixeldrain.com/api/file/)
+          echo "$resp"
+          id=$(echo "$resp" | jq -r .id)
+          echo "LINK https://pixeldrain.com/u/$id"
+      - name: sha
+        run: sha256sum /root/ota.7z || true
