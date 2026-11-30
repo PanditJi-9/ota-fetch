@@ -38,14 +38,14 @@ jobs:
             echo "== $p"
             payload-dumper-go -p "$p" -o out payload.bin
             ls -l out
-            7z a -t7z -mx=7 -mmt=on -ms=off /root/ota.7z "./out/$p.img"
+            7z a -t7z -mx=7 -mmt=on -ms=off ota.7z "./out/$p.img"
             rm -f "out/$p.img"
             df -h /
           done
-          ls -l /root/ota.7z
-          resp=$(curl -sS -u ":$PD_KEY" -T /root/ota.7z https://pixeldrain.com/api/file/)
+          ls -l ota.7z
+          resp=$(curl -sS -u ":$PD_KEY" -T ota.7z https://pixeldrain.com/api/file/)
           echo "$resp"
           id=$(echo "$resp" | jq -r .id)
           echo "LINK https://pixeldrain.com/u/$id"
       - name: sha
-        run: sha256sum /root/ota.7z || true
+        run: sha256sum ota.7z || true
